@@ -14,8 +14,9 @@ description: 目标驱动的自主迭代。用户给一个目标，先和用户�
 ```
 任意目标
   └─ Phase 0  共创 Rubric（交互·一次性·要详细）
-       └─ 和用户一起把目标逼成可勾选的裁判标准 → 冻结成 rubric.md
-                          ↓ 锁定：此后只读不改
+       └─ 和用户一起把目标逼成可勾选的裁判标准 → 落盘 rubric 草稿
+       └─ 完整复述 + 停手等用户放行    ← 门禁：用户不点头，不 commit、不启动
+                          ↓ 用户放行 → 首个 commit（rubric 真正冻结）：此后只读不改
      Phase 1+ 自主迭代（无人值守·跑到达标或耗尽预算）
        └─ 每轮：读 rubric+state → 独立裁判打分 → 假设绑定的改进 → 稳定性验证 → 写 state → 下一轮
 ```
@@ -47,7 +48,7 @@ description: 目标驱动的自主迭代。用户给一个目标，先和用户�
 
 git 约定（见 `templates/gitignore.template`）：
 - 写一份 `.gitignore`，忽略滚动簿记与引擎内部态：`state.md` / `log.md` / `pending.md` / `logs/` / `.galatea/` / `.done`。**git 只跟踪交付物**（外加首个 commit 里留档的 `rubric.md` / `iterate-prompt.md`，及收敛时的 `final-review.md`），保证「有新 commit == 交付物有被裁判接受的实质进展」这一进展信号干净——熔断据此判断。
-- Phase 0 收尾做**首个 commit**：冻结的 `rubric.md` + `iterate-prompt.md` + 交付物初始骨架。
+- **首个 commit 在 step 8 做**（用户放行后才冻结，见 step 7/8）：`rubric.md` + `iterate-prompt.md` + `finalize-prompt.md` + `galatea-run.sh` + 交付物初始骨架。Phase 0 起草阶段只落盘草稿，不 commit。
 
 ## 1. 目标 → 可验证目标
 把抽象目标翻成可观察的结果。
@@ -77,13 +78,13 @@ git 约定（见 `templates/gitignore.template`）：
 ## 4. 设四个旋钮（每次跑都要定）
 1. **自主度**：① 只产提案不动手 ② 客观项自改 + 主观项只提案（推荐） ③ 全自动改。
 2. **影响边界**：明确禁碰的目录与禁做的操作（如禁 git push、禁删文件、禁碰某些路径、禁联网写操作）。
-3. **运行配置**：必须由用户显式指定 Agent 后端与模型，不自动推断。写清：
+3. **运行配置**：必须由用户显式指定 Agent 后端与模型模式，不自动推断。写清：
    - 后端：`claude` 或 `codex`。
-   - 模型：精确模型名（如 `claude-opus-4-8`、`gpt-5.5`）。
-   - flags：`claude` 后端写入 `GALATEA_CLAUDE_FLAGS`（例如 `--dangerously-skip-permissions --model claude-opus-4-8`）；`codex` 后端写入 `GALATEA_CODEX_FLAGS`（例如 `--dangerously-bypass-approvals-and-sandbox --model gpt-5.5`）。
+   - 模型模式（二选一）：① `default`＝使用该 CLI 当前配置的默认模型，不传 `--model`；② `explicit`＝写精确模型名（如 `claude-opus-4-8`、`gpt-5.5`）。
+   - flags：`claude` 后端写入 `GALATEA_CLAUDE_FLAGS`（默认模型示例：`--dangerously-skip-permissions`；显式模型示例：`--dangerously-skip-permissions --model claude-opus-4-8`）；`codex` 后端写入 `GALATEA_CODEX_FLAGS`（默认模型示例：`--dangerously-bypass-approvals-and-sandbox`；显式模型示例：`--dangerously-bypass-approvals-and-sandbox --model gpt-5.5`）。
    - 可选 PATH / 可执行路径修正：例如用户指定 `PATH=/path/to/bin:$PATH`。
-   - **不要**根据 `command -v`、当前环境变量、provider model list、默认模型等替用户选择；用户没给就问。
-   - `claude -p` 与 `codex exec` 都可以用 `--model <model>` 指定模型，但模型是否可用取决于其实际连接的 provider / gateway；Galatea 只固化用户选择，不替用户猜。
+   - **不要**根据 `command -v`、当前环境变量、provider model list 等替用户选择模型；用户不知道有哪些模型可用时，优先提供 `default` 选项。
+   - `claude -p` 与 `codex exec` 都可以用 `--model <model>` 指定模型；不传 `--model` 时使用各自 CLI / provider / gateway 的默认模型。Galatea 只固化用户选择，不替用户猜默认值具体是什么。
 4. **收敛后行为**：全部达标后 → ① 停 ② 调高阈值精修再扫 ③ 转下一个目标。
 
 ## 5. 建 baseline + 资源盘点
@@ -102,17 +103,36 @@ git 约定（见 `templates/gitignore.template`）：
 - [ ] 标准之间无相互矛盾
 - [ ] 四个旋钮（自主度 / 影响边界 / 运行配置 / 收敛后行为）都已设定
 
-## 7. 确认并冻结
-把以上写入 `rubric.md`，向用户复述一遍并请其确认。确认后**锁定**：Phase 1 的裁判只能用这份标准打分，**不许自己改标准、不许放水**。
+## 7. 起草 + 呈现 + 停手等用户放行（本轮到此结束，不 commit、不启动引擎）
 
-把第 1-5 步的产物也落盘：`rubric.md`（含四个旋钮、边界与运行配置）、`state.md`（含 baseline + 资源盘点）。生成三份指令 / 启动文件并引导用户把占位符填实：单轮指令 `iterate-prompt.md`（见 `templates/iterate-prompt.template.md`）、收尾指令 `finalize-prompt.md`（见 `templates/finalize-prompt.template.md`，循环结束时生成过程总览用）、启动脚本 `galatea-run.sh`（见下节，固化用户选择的后端 / 模型 / flags / PATH）。
+把第 1-5 步的产物落盘为**草稿**：`rubric.md`（含四个旋钮、边界与运行配置）、`state.md`（含 baseline + 资源盘点），并生成三份指令 / 启动文件：单轮指令 `iterate-prompt.md`（见 `templates/iterate-prompt.template.md`）、收尾指令 `finalize-prompt.md`（见 `templates/finalize-prompt.template.md`，循环结束时生成过程总览用）、启动脚本 `galatea-run.sh`（见下节，固化用户选择的后端 / 模型模式 / flags / PATH）。
 
-## 8. 立即切到引擎托管（不要在主会话驱动）
-冻结 + 首个 commit 之后，**立刻**用 `galatea-run.sh` 在后台启动 `engine/loop.sh`。
+**本步只落盘草稿，不做以下两件事**：
+- ❌ **不 `git commit`**——rubric 此时是草稿，不是冻结件。用户没认可之前没有可冻结的东西。
+- ❌ **不执行 `galatea-run.sh`**——引擎一旦启动就是无人值守，没回头路；启动必须等用户放行（见 step 8）。
 
-`galatea-run.sh` 必须由 Phase 0 生成并落在目标专属目录，固化用户选择的后端 / 模型 / flags / PATH。**不要依赖 engine 的自动后端检测，也不要在 Phase 1 或主会话里临时改 backend/model。**
+落盘后向用户**完整复述** rubric（评分标准逐条 + 四旋钮 + 影响边界 + 运行配置 + baseline）和启动计划，然后**本轮到此结束**——把控制权交还用户，等其在下一轮明确表示「认可 / 放行 / 启动 / 继续」之类的指令。
 
-Claude 后端示例（模型由用户指定）：
+> 为什么停在这里：rubric 是 Phase 1 裁判的唯一依据，错了后面十几轮全白烧。让用户在引擎启动前看一眼是这套机制的安全锚点。只要启动和起草在同一轮可达，agent 就会用一句"已冻结"自我满足然后顺手 launch——verbal 级的"请确认"撞上 action 级的启动契约永远输。所以这里靠**对话轮次边界**来保证门禁，不靠 agent 自觉。
+
+**用户在 review 时要求改 rubric 怎么办**：直接改草稿文件（仍未 commit），重新完整复述，再次停手等放行。不要在改的过程中顺手 commit 或 launch。
+
+## 8. 用户放行后：首个 commit（真正冻结）+ 启动引擎托管
+
+**触发条件**：用户在 step 7 之后的某一轮里，明确表示认可 rubric / 放行 / 启动。没拿到这个信号 → 继续 step 7 等待，不要主动追问、不要自行判断"应该可以了吧"就启动。用户若只说"改一下 X"→ 回 step 7 改草稿重新呈现，不算放行。
+
+拿到放行信号后，本轮内做两件事：
+
+1. **首个 commit**：`rubric.md` + `iterate-prompt.md` + `finalize-prompt.md` + `galatea-run.sh` + 交付物初始骨架。这次 commit 才代表 rubric **真正冻结**——此后 Phase 1 只读不改。
+2. **执行 `galatea-run.sh`** 在后台启动 `engine/loop.sh`。
+
+### 🚫 硬铁律：galatea-run.sh 不得在起草 rubric 的同一轮内执行
+
+这是结构性门禁，不是态度要求。rubric 起草轮（step 1-7）的 agent，物理上够不到 `galatea-run.sh` 的执行——启动只能发生在用户放行后的、**另一个**轮次里。和 Phase 1「禁止 AskUserQuestion」是同级别的硬约束。违反 = galatea 契约破坏。
+
+`galatea-run.sh` 必须由 Phase 0 生成并落在目标专属目录，固化用户选择的后端 / 模型模式 / flags / PATH。**不要依赖 engine 的自动后端检测，也不要在 Phase 1 或主会话里临时改 backend/model。**
+
+Claude 后端示例（默认模型：不传 `--model`）：
 
 ```bash
 #!/usr/bin/env bash
@@ -120,7 +140,7 @@ set -euo pipefail
 cd <目标专属目录>
 
 export GALATEA_AGENT_BACKEND=claude
-export GALATEA_CLAUDE_FLAGS='--dangerously-skip-permissions --model <用户指定模型>'
+export GALATEA_CLAUDE_FLAGS='--dangerously-skip-permissions'
 export GALATEA_MAX_ITERATIONS=<最大轮数>
 export GALATEA_NO_PROGRESS_THRESHOLD=<停滞熔断阈值>
 export GALATEA_MAX_FAILS=<连续失败阈值>
@@ -130,7 +150,9 @@ nohup bash <galatea-skill-dir>/engine/loop.sh \
     > <目标专属目录>/logs/engine.log 2>&1 &
 ```
 
-Codex 后端示例（模型由用户指定）：
+Claude 后端显式模型时，只在 flags 里追加 `--model <用户指定模型>`。
+
+Codex 后端示例（默认模型：不传 `--model`）：
 
 ```bash
 #!/usr/bin/env bash
@@ -140,7 +162,7 @@ cd <目标专属目录>
 # 如用户指定了额外 PATH，在这里写入；否则不要猜。
 # export PATH=/path/to/bin:$PATH
 export GALATEA_AGENT_BACKEND=codex
-export GALATEA_CODEX_FLAGS='--dangerously-bypass-approvals-and-sandbox --model <用户指定模型>'
+export GALATEA_CODEX_FLAGS='--dangerously-bypass-approvals-and-sandbox'
 export GALATEA_MAX_ITERATIONS=<最大轮数>
 export GALATEA_NO_PROGRESS_THRESHOLD=<停滞熔断阈值>
 export GALATEA_MAX_FAILS=<连续失败阈值>
@@ -150,7 +172,9 @@ nohup bash <galatea-skill-dir>/engine/loop.sh \
     > <目标专属目录>/logs/engine.log 2>&1 &
 ```
 
-启动后主会话只做一件事：**告诉用户 engine 已后台启动，等它跑完或撞熔断再看结果**。**不要在主会话里手工跑每一轮**——主会话驱动会让 agent 退化成"问用户下一步"模式，破坏无人值守契约。引擎每轮 fresh context，靠落盘文件续接，这才是 galatea 的正确执行模型。
+Codex 后端显式模型时，只在 flags 里追加 `--model <用户指定模型>`。
+
+启动后主会话只做一件事：**告诉用户 engine 已后台启动，等它跑完或撞熔断再看结果**。**不要在主会话里手工跑每一轮**——主会话驱动会让 agent 退化成"问用户下一步"模式，破坏无人值守契约。这条「不要手工驱动每轮」约束的适用范围是 **commit + 启动之后**，不覆盖 rubric 审批阶段（审批阶段必须停下来等用户放行，见 step 7）。引擎每轮 fresh context，靠落盘文件续接，这才是 galatea 的正确执行模型。
 
 ---
 
@@ -268,7 +292,7 @@ galatea 默认在跳过交互式确认的无人值守模式下运行：Claude �
 | `pending.md` | 需用户决策 / 被边界拦下的事项队列 | 按需追加 |
 | `final-review.md` | 收敛时对照 rubric 的逐条结案报告 | 收敛时写 |
 | `iterate-prompt.md` | 本目标的单轮指令，引擎每轮喂给配置的 agent 后端（`claude -p` 或 `codex exec`） | Phase 0 生成 |
-| `galatea-run.sh` | 启动脚本，固化用户显式选择的 backend / model / flags / PATH；后续启动只用它，不自动推断 | Phase 0 生成 |
+| `galatea-run.sh` | 启动脚本，固化用户显式选择的 backend / model mode（default 或 explicit）/ flags / PATH；后续启动只用它，不自动推断 | Phase 0 生成 |
 | `finalize-prompt.md` | 收尾指令，引擎退出时跑一次以生成总览 | Phase 0 生成 |
 | `run-report.md` | 流程视角过程总览（摘要 / 任务流转图 / 逐轮状态变化 / rubric 状态流转 / 机制触发点），任何退出都生成 | 收尾步骤写 |
 | `logs/round-*.log` | 每轮 stdout，无人值守时的复盘依据 | 引擎每轮写 |

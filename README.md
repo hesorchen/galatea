@@ -23,7 +23,7 @@ Galatea 把 Agent 对用户的依赖压缩到一开始的**任务目标制定**�
 - **裁判与执行分离**：每轮由一个独立裁判 agent 按 rubric 打分，做改动的 agent 不给自己打分，杜绝放水。
 - **每轮全新上下文 + 落盘记忆**：循环由外层引擎重启进程（fresh context，抗上下文污染），跨轮记忆全靠磁盘上的 `state.md` / `log.md`。
 - **不打断**：需要决策的写入 `pending.md` 继续，绝不挂起等人。
-- **四个旋钮**：自主度（只提案 / 客观自改 / 全自动）、影响边界（禁碰的目录与操作）、运行配置（由用户显式指定后端 / 模型 / flags，不自动推断）、收敛后行为（停 / 精修 / 转目标）。
+- **四个旋钮**：自主度（只提案 / 客观自改 / 全自动）、影响边界（禁碰的目录与操作）、运行配置（由用户显式指定后端 / 模型模式 / flags；模型模式可选默认模型或显式模型，不自动推断）、收敛后行为（停 / 精修 / 转目标）。
 - **停滞熔断**：连续多轮无进展（无新 commit）自动停机，防止空转烧光预算。
 - **关键事件通知**：收敛 / 需你决策 / 熔断 / 连续失败时，通过你配置的通道（如邮件）主动通知——无人值守也不脱节。
 - **rubric 冻结前质量自检**：烂标准 = 烂裁判 = 整轮白烧，所以冻结前先过一遍 rubric 自身的质量清单。
@@ -67,9 +67,21 @@ git clone https://github.com/hesorchen/galatea.git ~/.codex/skills/galatea
 
 1. 发起调用并说明目标。
 2. **Phase 0**：Skill 会为本目标新建一个 **git 管理的专属任务目录**，然后和你一起把目标拆成可裁判的 rubric，确认并冻结，生成单轮指令 `iterate-prompt.md`。（若目标是改造已有仓库，则在该仓库内工作。）
-3. **Phase 1**：用 Phase 0 生成的 `galatea-run.sh` 启动无人值守循环（建议跑在常驻环境 / tmux 里，断连不影响）。这个脚本会固化你显式选择的后端、模型、flags 与 PATH 修正；不要依赖引擎自动猜。
+3. **Phase 1**：用 Phase 0 生成的 `galatea-run.sh` 启动无人值守循环（建议跑在常驻环境 / tmux 里，断连不影响）。这个脚本会固化你显式选择的后端、模型模式、flags 与 PATH 修正；不要依赖引擎自动猜。
 
-   Codex 示例：
+   模型模式有两种：
+   - `default`：不传 `--model`，使用 `claude` / `codex` CLI 当前配置的默认模型，适合不知道可用模型列表时使用。
+   - `explicit`：在 flags 中追加 `--model <模型名>`，适合已经知道要固定哪个模型时使用。
+
+   Codex 默认模型示例：
+
+   ```bash
+   export GALATEA_AGENT_BACKEND=codex
+   export GALATEA_CODEX_FLAGS='--dangerously-bypass-approvals-and-sandbox'
+   bash engine/loop.sh <目标专属目录> [最大轮数]
+   ```
+
+   Codex 显式模型示例：
 
    ```bash
    export GALATEA_AGENT_BACKEND=codex
@@ -77,7 +89,15 @@ git clone https://github.com/hesorchen/galatea.git ~/.codex/skills/galatea
    bash engine/loop.sh <目标专属目录> [最大轮数]
    ```
 
-   Claude Code 示例：
+   Claude Code 默认模型示例：
+
+   ```bash
+   export GALATEA_AGENT_BACKEND=claude
+   export GALATEA_CLAUDE_FLAGS='--dangerously-skip-permissions'
+   bash engine/loop.sh <目标专属目录> [最大轮数]
+   ```
+
+   Claude Code 显式模型示例：
 
    ```bash
    export GALATEA_AGENT_BACKEND=claude
@@ -106,7 +126,7 @@ galatea/
 │  ├─ rubric.template.md     # 可裁判标准（Phase 0 冻结）
 │  ├─ iterate-prompt.template.md   # 单轮指令（Phase 1 反复执行）
 │  ├─ finalize-prompt.template.md  # 收敛后收尾指令
-│  ├─ galatea-run.template.sh      # 启动脚本（固化后端 / 模型 / flags）
+│  ├─ galatea-run.template.sh      # 启动脚本（固化后端 / 模型模式 / flags）
 │  ├─ state.template.md      # 跨轮记忆：当前状态
 │  ├─ log.template.md        # 跨轮记忆：逐轮日志
 │  ├─ pending.template.md    # 需你决策的事项
