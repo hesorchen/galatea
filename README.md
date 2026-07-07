@@ -11,6 +11,12 @@
 
 <p align="center"><em>名字取自皮格马利翁神话里的少女像 Galatea——工匠依照心中的理想反复打磨象牙像，直到她足够完美。</em></p>
 
+<p align="center">
+  <img src="assets/galatea-core-mechanism.jpg" alt="Galatea Skill 核心机制：Rubric 驱动的无人值守自主迭代" width="100%">
+</p>
+
+<p align="center"><em>图仅作理解辅助，执行规则以本文文字协议为准。</em></p>
+
 ## 它解决什么问题
 
 让 Agent 对一个**开放/主观目标**长时间自动跑，最大的坑不是模型不够强，而是**没有合格的裁判**：当 Agent 既当运动员又当裁判，它会倾向于宣告虚假进展来满足循环，越跑越偏（经典的自主 agent 漂移）。
