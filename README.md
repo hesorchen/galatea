@@ -12,7 +12,7 @@
 <p align="center"><em>名字取自皮格马利翁神话里的少女像 Galatea——工匠依照心中的理想反复打磨象牙像，直到她足够完美。</em></p>
 
 <p align="center">
-  <img src="assets/galatea-core-mechanism.jpg" alt="Galatea Skill 核心机制：Rubric 驱动的无人值守自主迭代" width="100%">
+  <img src="assets/galatea-core-mechanism.png" alt="Galatea Skill 核心机制：Rubric 驱动的自主迭代与 Human-on-the-loop 异步纠偏" width="100%">
 </p>
 
 <p align="center"><em>图仅作理解辅助，执行规则以本文文字协议为准。</em></p>
