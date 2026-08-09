@@ -21,13 +21,14 @@
 
 让 Agent 对一个**开放/主观目标**长时间自动跑，最大的坑不是模型不够强，而是**没有合格的裁判**：当 Agent 既当运动员又当裁判，它会倾向于宣告虚假进展来满足循环，越跑越偏（经典的自主 agent 漂移）。
 
-Galatea 把 Agent 对用户的依赖压缩到一开始的**任务目标制定**，锁定目标后，就启动多 Agent 自主探索、优化、评估、对抗验证，直到达成目标。
+Galatea 把 Agent 对用户的同步依赖压缩到一开始的**任务目标制定**；锁定目标后，多 Agent 自主探索、优化、评估、对抗验证。运行期间人类仍可通过 `human-guidance.md` 异步纠偏，不需要打断循环。
 
 ## 设计要点
 
-- **两阶段**：Phase 0 与你共创并冻结 rubric；Phase 1 无人值守循环，只读这份冻结标准。
+- **两阶段**：Phase 0 与你共创并冻结 rubric；Phase 1 无人值守循环，始终以这份冻结标准作为不可变裁判依据。
 - **裁判与执行分离**：每轮由一个独立裁判 agent 按 rubric 打分，做改动的 agent 不给自己打分，杜绝放水。
 - **每轮全新上下文 + 落盘记忆**：循环由外层引擎重启进程（fresh context，抗上下文污染），跨轮记忆全靠磁盘上的 `state.md` / `log.md`。
+- **人工异步纠偏**：人类可随时用自然语言编辑 `human-guidance.md`；每个 fresh round 在规划前读取，Agent 永不修改该文件，指导从下一轮生效。
 - **不打断**：需要决策的写入 `pending.md` 继续，绝不挂起等人。
 - **四个旋钮**：自主度（只提案 / 客观自改 / 全自动）、影响边界（禁碰的目录与操作）、运行配置（由用户显式指定后端 / 模型模式 / flags；模型模式可选默认模型或显式模型，不自动推断）、收敛后行为（停 / 精修 / 转目标）。
 - **停滞熔断**：连续多轮无进展（无新 commit）自动停机，防止空转烧光预算。
@@ -72,8 +73,8 @@ git clone https://github.com/hesorchen/galatea.git ~/.codex/skills/galatea
 ## 用法
 
 1. 发起调用并说明目标。
-2. **Phase 0**：Skill 会为本目标新建一个 **git 管理的专属任务目录**，然后和你一起把目标拆成可裁判的 rubric，确认并冻结，生成单轮指令 `iterate-prompt.md`。（若目标是改造已有仓库，则在该仓库内工作。）
-3. **Phase 1**：用 Phase 0 生成的 `galatea-run.sh` 启动无人值守循环（建议跑在常驻环境 / tmux 里，断连不影响）。这个脚本会固化你显式选择的后端、模型模式、flags 与 PATH 修正；不要依赖引擎自动猜。
+2. **Phase 0**：Skill 会为本目标新建一个 **git 管理的专属任务目录**，然后和你一起把目标拆成可裁判的 rubric，确认并冻结，生成单轮指令 `iterate-prompt.md` 和人类指导入口 `human-guidance.md`。（若目标是改造已有仓库，则在该仓库内工作。）
+3. **Phase 1**：用 Phase 0 生成的 `galatea-run.sh` 启动无人值守循环（建议跑在常驻环境 / tmux 里，断连不影响）。这个脚本会固化你显式选择的后端、模型模式、flags 与 PATH 修正；不要依赖引擎自动猜。运行中如发现方向跑偏，直接编辑 `human-guidance.md` 写自然语言指导即可；Agent 不会修改它，下一轮会在规划前读取。若指导与冻结 rubric 或安全边界冲突，后两者优先，冲突写入 `pending.md`。
 
    模型模式有两种：
    - `default`：不传 `--model`，使用 `claude` / `codex` CLI 当前配置的默认模型，适合不知道可用模型列表时使用。
@@ -136,6 +137,7 @@ galatea/
 │  ├─ state.template.md      # 跨轮记忆：当前状态
 │  ├─ log.template.md        # 跨轮记忆：逐轮日志
 │  ├─ pending.template.md    # 需你决策的事项
+│  ├─ human-guidance.template.md # 人类写入、Agent 每轮只读的纠偏入口
 │  ├─ run-report.template.md # 运行总览报告
 │  └─ gitignore.template     # 任务目录的 .gitignore
 ├─ README.md
