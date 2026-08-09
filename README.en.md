@@ -15,13 +15,14 @@
 
 The hard part of running an agent autonomously toward an **open-ended / subjective** goal isn't model capability — it's the **lack of a judge**. When the agent is both player and referee, it tends to declare fake progress just to satisfy the loop, drifting further off course (the classic autonomous-agent failure mode).
 
-Galatea compresses human involvement down to the **one point that genuinely needs a human** — defining what "good" means. Do that step carefully together, lock it, and the loop never interrupts you again.
+Galatea compresses synchronous human involvement down to defining what "good" means. Once that is locked, the multi-agent loop explores, improves, evaluates, and verifies autonomously. During the run, a human can still steer the next round asynchronously through `human-guidance.md` without interrupting the loop.
 
 ## Design highlights
 
-- **Two phases with a hard gate**: Phase 0 co-designs and freezes the rubric with you; Phase 1 runs unattended, reading only that frozen standard.
+- **Two phases with a hard gate**: Phase 0 co-designs and freezes the rubric with you; Phase 1 runs unattended and keeps that frozen standard as its immutable judging authority.
 - **Judge separated from executor**: each round an independent judge agent grades against the rubric; the agent making changes never grades its own work — no self-dealing.
 - **Fresh context per round + on-disk memory**: the engine restarts the process each round (fresh context, resistant to context rot); cross-round memory lives entirely in `state.md` / `log.md` on disk.
+- **Asynchronous human steering**: a human can edit `human-guidance.md` in natural language at any time; every fresh round reads it before planning, and the agent never modifies it, so guidance takes effect on the next round.
 - **Never blocks**: anything needing a decision goes into `pending.md` and the loop moves on — it never hangs waiting for you.
 - **Four knobs**: autonomy (propose-only / auto-fix objective / fully autonomous), impact boundary (directories and operations that are off-limits), runtime configuration (user-explicit backend / model mode / flags; model mode can be default or explicit, with no inference), post-convergence behavior (stop / tighten and re-sweep / move to next goal).
 - **Stagnation circuit breaker**: if no progress (no new commit) for N consecutive rounds, the loop halts itself — no burning the budget spinning in place.
@@ -66,8 +67,8 @@ After install, **restart your session** (the skill list is scanned at startup), 
 ## Usage
 
 1. Invoke it and state your goal.
-2. **Phase 0**: the skill spins up a dedicated, **git-managed task directory** for the goal, then works with you to break the goal into a checkable rubric, confirms and freezes it, and generates the per-round `iterate-prompt.md`. (If the goal is to work on an existing repo, it operates inside that repo instead.)
-3. **Phase 1**: start the unattended loop with the Phase 0-generated `galatea-run.sh` (run it in a persistent environment / tmux so disconnects don't matter). The script freezes the backend, model mode, flags, and PATH tweaks the user explicitly chose; do not rely on engine auto-detection.
+2. **Phase 0**: the skill spins up a dedicated, **git-managed task directory** for the goal, then works with you to break the goal into a checkable rubric, confirms and freezes it, and generates the per-round `iterate-prompt.md` plus the human steering entry point `human-guidance.md`. (If the goal is to work on an existing repo, it operates inside that repo instead.)
+3. **Phase 1**: start the unattended loop with the Phase 0-generated `galatea-run.sh` (run it in a persistent environment / tmux so disconnects don't matter). The script freezes the backend, model mode, flags, and PATH tweaks the user explicitly chose; do not rely on engine auto-detection. If the run drifts, edit `human-guidance.md` with free-form guidance. The agent never modifies that file and reads it before planning the next round. If guidance conflicts with the frozen rubric or safety boundaries, those constraints win and the conflict goes to `pending.md`.
 
    There are two model modes:
    - `default`: omit `--model` and use the current default model configured by the `claude` / `codex` CLI. Use this when the user does not know which models are available.
@@ -130,6 +131,7 @@ galatea/
 │  ├─ state.template.md      # Cross-round memory: current state snapshot
 │  ├─ log.template.md        # Cross-round memory: append-only round log
 │  ├─ pending.template.md    # Items needing your decision
+│  ├─ human-guidance.template.md # Human-written, agent-read-only steering channel
 │  ├─ run-report.template.md # Run overview report
 │  └─ gitignore.template     # .gitignore for the task directory
 ├─ README.md                 # Chinese

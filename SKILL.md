@@ -18,7 +18,7 @@ description: 目标驱动的自主迭代。用户给一个目标，先和用户�
        └─ 完整复述 + 停手等用户放行    ← 门禁：用户不点头，不 commit、不启动
                           ↓ 用户放行 → 首个 commit（rubric 真正冻结）：此后只读不改
      Phase 1+ 自主迭代（无人值守·跑到达标或耗尽预算）
-       └─ 每轮：读 rubric+state → 独立裁判打分 → 假设绑定的改进 → 稳定性验证 → 写 state → 下一轮
+       └─ 每轮：读 rubric+human-guidance+state → 独立裁判打分 → 假设绑定的改进 → 稳定性验证 → 写 state → 下一轮
 ```
 
 ## 何时用 / 何时不用
@@ -44,10 +44,10 @@ description: 目标驱动的自主迭代。用户给一个目标，先和用户�
 
 默认位置 `~/galatea-tasks/<task-name>/`，与用户确认后创建。目录内：
 - **交付物本体**：被打磨的文档 / 代码 / 报告……
-- **galatea 簿记**：`rubric.md` / `state.md` / `log.md` / `pending.md` / `iterate-prompt.md` / `final-review.md` / `logs/`
+- **galatea 簿记**：`rubric.md` / `state.md` / `log.md` / `pending.md` / `human-guidance.md` / `iterate-prompt.md` / `final-review.md` / `logs/`
 
 git 约定（见 `templates/gitignore.template`）：
-- 写一份 `.gitignore`，忽略滚动簿记与引擎内部态：`state.md` / `log.md` / `pending.md` / `logs/` / `.galatea/` / `.done`。**git 只跟踪交付物**（外加首个 commit 里留档的 `rubric.md` / `iterate-prompt.md`，及收敛时的 `final-review.md`），保证「有新 commit == 交付物有被裁判接受的实质进展」这一进展信号干净——熔断据此判断。
+- 写一份 `.gitignore`，忽略滚动簿记、人工指导与引擎内部态：`state.md` / `log.md` / `pending.md` / `human-guidance.md` / `logs/` / `.galatea/` / `.done`。**git 只跟踪交付物**（外加首个 commit 里留档的 `rubric.md` / `iterate-prompt.md`，及收敛时的 `final-review.md`），保证「有新 commit == 交付物有被裁判接受的实质进展」这一进展信号干净——熔断据此判断。
 - **首个 commit 在 step 8 做**（用户放行后才冻结，见 step 7/8）：`rubric.md` + `iterate-prompt.md` + `finalize-prompt.md` + `galatea-run.sh` + 交付物初始骨架。Phase 0 起草阶段只落盘草稿，不 commit。
 
 ## 1. 目标 → 可验证目标
@@ -105,7 +105,7 @@ git 约定（见 `templates/gitignore.template`）：
 
 ## 7. 起草 + 呈现 + 停手等用户放行（本轮到此结束，不 commit、不启动引擎）
 
-把第 1-5 步的产物落盘为**草稿**：`rubric.md`（含四个旋钮、边界与运行配置）、`state.md`（含 baseline + 资源盘点），并生成三份指令 / 启动文件：单轮指令 `iterate-prompt.md`（见 `templates/iterate-prompt.template.md`）、收尾指令 `finalize-prompt.md`（见 `templates/finalize-prompt.template.md`，循环结束时生成过程总览用）、启动脚本 `galatea-run.sh`（见下节，固化用户选择的后端 / 模型模式 / flags / PATH）。
+把第 1-5 步的产物落盘为**草稿**：`rubric.md`（含四个旋钮、边界与运行配置）、`state.md`（含 baseline + 资源盘点），并生成三份指令 / 启动文件：单轮指令 `iterate-prompt.md`（见 `templates/iterate-prompt.template.md`）、收尾指令 `finalize-prompt.md`（见 `templates/finalize-prompt.template.md`，循环结束时生成过程总览用）、启动脚本 `galatea-run.sh`（见下节，固化用户选择的后端 / 模型模式 / flags / PATH）。同时从 `templates/human-guidance.template.md` 初始化 `human-guidance.md`；初始化完成后，该文件只允许人类写入，Phase 1 Agent 只读。
 
 **本步只落盘草稿，不做以下两件事**：
 - ❌ **不 `git commit`**——rubric 此时是草稿，不是冻结件。用户没认可之前没有可冻结的东西。
@@ -191,6 +191,9 @@ Codex 后端显式模型时，只在 flags 里追加 `--model <用户指定模�
 - ❌ 在每轮之间停下来等用户回复
 - ❌ 用"建议你确认 / 你看可以吗 / 要我继续吗"等任何形式的征询
 - ❌ 假装"无人值守"但实际在主会话里串行问
+- ❌ 编辑、覆盖或删除 `human-guidance.md`；该文件只能由人类维护
+
+**异步人工纠偏**：每轮开始时读取 `human-guidance.md`（若存在），把其中与当前任务相关的自然语言指导纳入本轮规划。文件为空或不存在时照常自主推进。指导不能修改冻结 rubric、扩大影响边界或突破安全红线；发生冲突时 rubric / 边界 / 安全优先，冲突写入 `pending.md`，循环继续。
 
 **遇到需要决策的情况，正确做法**：
 - 影响 ≤ 单轮（如某个超参选错）：在范围内自主决定，写 `log.md` 说明取舍
@@ -203,12 +206,12 @@ Codex 后端显式模型时，只在 flags 里追加 `--model <用户指定模�
 
 单轮内是**三角色分工**：**Orchestrator** 读盘 / 规划 / 仲裁 / 写盘（不亲自动手）、**Executor sub-agent** 执行、**Judge sub-agent** 按 rubric 打分（Executor ≠ Judge）。单轮步骤：
 
-1. **读盘**：`rubric.md`（冻结）+ `state.md` + 近期 `log.md`，搞清已完成 / 待办 / 已否决。`state.md` 的「Rubric 达标进度」表即**本轮起点基线**（上一轮改动后全量复评写下，与当前产物一致）。
+1. **读盘**：`rubric.md`（冻结）+ `human-guidance.md`（若存在，只读）+ `state.md` + 近期 `log.md`，搞清人工纠偏、已完成 / 待办 / 已否决。`state.md` 的「Rubric 达标进度」表即**本轮起点基线**（上一轮改动后全量复评写下，与当前产物一致）。
 2. **取基线**：本轮起点分**直接取自步骤 1 读到的 `state.md` 达标进度表**——那是上一轮「改动后全量复评」（步骤 5）写下、与当前产物一致的分数，**不再重新打分**（省一次裁判 spawn）。**唯第 1 轮**无前序分，派一个**独立**裁判 sub-agent（不是做改动的那个）做冷启动全量 baseline，落 `logs/round-0001/judge-pre.md`。
-3. **选行动（假设绑定）**：默认 orchestrator 自己规划，挑信息量高、成本低、最能推动达标的 1-3 个动作；每个动作绑假设 + 预期 + 「证伪后怎么剪枝」；动手前查 `state` 的「已完成 / 已否决」去重。**优先调动现成资源**：能用已装 skill / MCP / 工具就不手搓；相互独立的动作派**并行 Executor** 同时跑，吃满算力。**遇高风险动作 / 连续无进展（接近熔断）/ 把握不大时，升级为竞争式规划**：派 2 个 Planner sub-agent 独立出方案 → 互读互挑刺 → orchestrator 仲裁取舍或融合（见「对抗机制」）。
+3. **选行动（假设绑定）**：默认 orchestrator 自己规划，先吸收 `human-guidance.md` 中与本轮相关且不违反 rubric / 边界 / 安全的纠偏，再挑信息量高、成本低、最能推动达标的 1-3 个动作；每个动作绑假设 + 预期 + 「证伪后怎么剪枝」；动手前查 `state` 的「已完成 / 已否决」去重。**优先调动现成资源**：能用已装 skill / MCP / 工具就不手搓；相互独立的动作派**并行 Executor** 同时跑，吃满算力。**遇高风险动作 / 连续无进展（接近熔断）/ 把握不大时，升级为竞争式规划**：派 2 个 Planner sub-agent 独立出方案 → 互读互挑刺 → orchestrator 仲裁取舍或融合（见「对抗机制」）。
 4. **委派执行**：把规划好的动作交给一个 **Executor sub-agent**（≠ 裁判）去做，它只拿到「做什么 + 自主度 + 影响边界」，在范围内动手并自测，回报改动摘要；越界的动作不做，写进 `pending.md`。orchestrator **自己不下场改文件**——保持上下文干净、立场中立。**例外**：纯机械的客观小修（改路径 / typo）可内联直接做，不必为此 spawn subagent。
 5. **改动后全量复评**（独立裁判，≠ Executor）：派裁判 sub-agent 对改动后的产物**按 rubric 全量重打分**（不只验本轮动过的项，连带扫回归——改 A 有没有弄坏 B——与泄露 / 过拟合 / 把测试改绿但功能坏）。落盘 `logs/round-<NNNN>/judge-post.md` 并写回 `state.md`——这份全量分**既是本轮结论，也是下一轮的起点基线**（故步骤 2 无需再评，回归也在改动当轮即暴露、不滞后）。**当某 blocker/high 项将判达标、或将宣告整体收敛(.done) 这类高风险裁决时，升级为对抗式验收**：一个 Prosecutor / 红队 sub-agent 竭力证明「没达标」（找反例、泄露、过拟合、骗过检查但实际坏），一个 Defender 论证「达标」，orchestrator 拿冻结 rubric 仲裁，交锋记进 `log.md`（见「对抗机制」）。**运动员与裁判必须分离**。
-6. **写盘**：把本轮**裁判打分落盘**——更新 `state.md` 的「Rubric 达标进度」表（每项状态 + 证据）、向 `log.md` 追加本轮「裁判结论 + 假设/行动 + 稳定性验证」；记 done / rejected、轮次+1；本轮若有**被裁判接受的交付物改动**，`git commit`（簿记已被 `.gitignore` 排除，只提交交付物）。**这次 commit 即引擎判定「本轮有进展」的信号**——只折腾却没让任何交付物改动通过裁判 = 无 commit = 无进展，连续多轮会触发停滞熔断。
+6. **写盘**：把本轮**裁判打分落盘**——更新 `state.md` 的「Rubric 达标进度」表（每项状态 + 证据）、向 `log.md` 追加本轮「裁判结论 + 假设/行动 + 稳定性验证」；若人工指导改变了本轮方向，简要记录采纳内容与调整结果，但不要复制整份指导原文；记 done / rejected、轮次+1；本轮若有**被裁判接受的交付物改动**，`git commit`（簿记和 `human-guidance.md` 已被 `.gitignore` 排除，只提交交付物）。**这次 commit 即引擎判定「本轮有进展」的信号**——只折腾却没让任何交付物改动通过裁判 = 无 commit = 无进展，连续多轮会触发停滞熔断。
 7. **遇阻不停**：需要用户决策、或撞到边界、或连续返工仍不过 → 写 `pending.md`（原因 + 已试方案 + 影响范围），**继续下一个能自主推进的方向**，绝不挂起等人。
 8. **终止判定**：按「收敛后行为」旋钮。全部 blocker/high 达标且稳定性通过 → 触发该旋钮（停 / 精修 / 转目标）。预算/用量耗尽是兜底终止，不是成功标准。
 
@@ -276,6 +279,7 @@ galatea 默认在跳过交互式确认的无人值守模式下运行：Claude �
 - **对抗分级、不滥用**：默认轻量，只在高风险节点（达标判定 / 收敛 / 卡死）升级多 agent 对抗——多轮循环里全程开对抗会烧光预算、拖慢收敛。
 - **Orchestrator 不下场**：实质性执行交给 Executor sub-agent（trivial 小修除外），自己只规划 / 仲裁 / 记账，保持上下文干净与立场中立。
 - **rubric 锁定后不可自改**：要改标准只能回到 Phase 0、由用户参与。
+- **人工指导只读**：每轮规划前读取 `human-guidance.md`；Agent 永不编辑、覆盖或删除它，且不能用它绕过 rubric、影响边界或安全红线。
 - **全程不打断用户**：一切需人定夺的写 `pending.md` 继续。
 - **不把行动次数当进展**：跑了 N 轮 ≠ 进了 N 步；以 rubric 达标项为唯一进度量尺。
 - **不跳过 baseline 与稳定性验证**。
@@ -290,6 +294,7 @@ galatea 默认在跳过交互式确认的无人值守模式下运行：Claude �
 | `state.md` | 当前快照：baseline、各项状态、待办 / 已完成 / 已否决（带原因） | 每轮覆盖更新 |
 | `log.md` | append-only 流水账，永不删，可回溯 | 每轮追加 |
 | `pending.md` | 需用户决策 / 被边界拦下的事项队列 | 按需追加 |
+| `human-guidance.md` | 人类对后续轮次的自然语言纠偏；为空 / 不存在时不影响运行 | 人类写，Phase 1 Agent 每轮只读 |
 | `final-review.md` | 收敛时对照 rubric 的逐条结案报告 | 收敛时写 |
 | `iterate-prompt.md` | 本目标的单轮指令，引擎每轮喂给配置的 agent 后端（`claude -p` 或 `codex exec`） | Phase 0 生成 |
 | `galatea-run.sh` | 启动脚本，固化用户显式选择的 backend / model mode（default 或 explicit）/ flags / PATH；后续启动只用它，不自动推断 | Phase 0 生成 |
